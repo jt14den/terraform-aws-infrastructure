@@ -191,6 +191,30 @@ Valid values are `tim` and `jamie`. This controls:
 
 Running `make rebuild` without `ENV` will error. Always specify it.
 
+## How the Makefile evolved (Late 2026 guardrails)
+
+To close the operational gaps documented in the historical snapshot above, the
+orchestration layer added explicit preflight, binding, and safety gates:
+
+- **Plan binding (`scripts/env-guard.sh`):** Bare `terraform apply` was replaced by
+  `make doctor ENV=<env>` → `make plan ENV=<env>` → `make apply ENV=<env> PLAN=.plans/<env>.tfplan`.
+  Each saved plan gets a mode-`600` `.meta` sidecar hashing the plan bytes, AWS account ID,
+  all three repo `HEAD`/working-tree fingerprints, and `tfvars`/`TF_VAR_*` inputs; `apply`
+  refuses to run if anything drifted after review.
+- **Opt-in destroy only:** After retiring `tim`, `DISPOSABLE_ENVS` defaults to empty so
+  `make destroy` and `make rebuild` refuse every environment unless an operator explicitly
+  opts in (`DISPOSABLE_ENVS=staging`).
+- **Dump freshness gate (`make check-dump`):** Verifies that the newest S3 backup is fresh
+  (`<=26h`) and above minimum size before any restore (closing audit F4), and
+  `scripts/restore-db.sh` passes the DB password over SSH stdin rather than process argv.
+- **Consolidated post-restore playbook (`make restore-converge`):** Replaces the multi-step
+  raw-SSH post-restore sequence (JPA tables → Payara/Flyway start → persistent WAR redeploy
+  from `/usr/local/dataverse/dataverse.war` → post-restore DB settings → Solr reindex) with a
+  single idempotent Ansible playbook (`dataverse-ansible/restore.yml`).
+- **Admin API closed to the internet:** `make reindex` and Ansible now call
+  `http://localhost:8080/api/admin/...` over SSH while Apache blocks public `/api/admin`
+  (including URL matrix-parameter bypasses like `/api;x/admin`).
+
 ::::::::::::::::::::::::::::::::::::: challenge
 
 ### Trace a rebuild, for real this time
