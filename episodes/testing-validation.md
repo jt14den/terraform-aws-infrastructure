@@ -165,6 +165,23 @@ The early planning baseline helps track changes over time. The cutover compariso
 
 ::::::::::::::::::::::::::::::::::::::::::::::::
 
+## Layered validation added in Late 2026
+
+Beyond the live `pytest` integration suite and baseline snapshots above, the repos added
+fast, zero-cloud-cost local and CI gates so regressions fail before touching AWS:
+
+1. **Orchestration guardrail tests (`make check`):** Runs `shellcheck`, `terraform fmt -check`,
+   and **67 stubbed shell tests** covering `env-guard.sh`, `rehearse.sh`, `stuck.sh`,
+   `restore-db.sh` (verifying secrets never appear in `ssh` argv), and `check-dump-freshness.sh`.
+2. **Offline Terraform unit tests & static security scanning (`terraform-dataverse` CI):**
+   `modules/dataverse_stack/tests/guardrails.tftest.hcl` uses `mock_provider` (`aws`, `local`)
+   to assert S3 isolation/reuse, reject staging writes to `dataverse-files` or its replica,
+   and verify RDS defaults with zero AWS credentials — paired with `aquasecurity/trivy-action`
+   IaC misconfiguration scanning on every pull request.
+3. **Hardened live smoke checks (`make verify ENV=staging`):** Verifies Dataverse 6.11 API
+   health, search, metadata blocks, live S3 file download with MD5 verification, and explicit
+   security assertions confirming `/api/admin` and `/api;x/admin` return `403`/blocked publicly.
+
 ::::::::::::::::::::::::::::::::::::: challenge
 
 ### Interpret a failing test run

@@ -143,6 +143,30 @@ as finding F8): the intended design keeps secrets in Ansible Vault, not Terrafor
 Don't treat "it's gitignored" as equivalent to "it's safe": gitignore keeps a file out of
 version control, it doesn't encrypt what's on disk.
 
+## How the architecture evolved (Late 2026 hardening)
+
+The historical prototype gaps above were systematically closed as the team moved from
+personal dev sandboxes to shared UCLA Library environments (`environments/staging/` and
+`environments/prod/` in AWS account `221761179339`, retiring `environments/tim/`):
+
+- **Persistent Elastic IP:** `modules/dataverse_ec2` now accepts an optional pre-allocated
+  `eip_allocation_id` (via `aws_eip_association.existing`) so production keeps a fixed IP
+  across EC2 replacements without manual DNS edits.
+- **No plaintext `db_password` on disk:** Operators export `TF_VAR_db_password` from SSM
+  or a password manager at plan/apply time instead of writing it into `terraform.tfvars`.
+- **Reusing existing production S3 storage (zero 2.26 TB copy):** `modules/dataverse_stack`
+  supports `existing_s3_bucket = "dataverse-files"` on `prod` (creating zero new buckets
+  and omitting `s3:PutBucketCORS`) paired with a Terraform `>= 1.9` cross-variable
+  `validation` rule that rejects non-`prod` writes to `dataverse-files` and rejects writes
+  to `dataverse-files-replicated` everywhere. Staging accesses the cross-region replica
+  strictly through `readonly_s3_buckets`.
+- **Production RDS resilience:** `environments/prod/` enables Multi-AZ, `200 GB` storage
+  autoscaling (`rds_max_allocated_storage`), 14-day automated backups, deletion protection,
+  and cross-region automated backup replication to `us-east-1` (`aws.dr` provider + KMS CMK).
+- **Provider pinning & account guardrails:** Every shared environment commits
+  `.terraform.lock.hcl` (`darwin_arm64` + `linux_amd64`) and pins `allowed_account_ids` on
+  the AWS provider so a misconfigured CLI profile cannot apply against the wrong account.
+
 ::::::::::::::::::::::::::::::::::::: challenge
 
 ### Read a Terraform plan
