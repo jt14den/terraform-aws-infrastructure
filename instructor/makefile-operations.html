@@ -329,6 +329,7 @@
         <ul><li><a href="#why-a-makefile">Why a Makefile</a></li>
 <li><a href="#main-targets">Main targets</a></li>
 <li><a href="#the-env-argument">The <code>ENV</code> argument</a></li>
+<li><a href="#how-the-makefile-evolved-late-2026-guardrails">How the Makefile evolved (Late 2026 guardrails)</a></li>
         </ul></div><!--/div.accordion-body-->
     </div><!--/div.accordion-collapse-->
 
@@ -434,7 +435,7 @@
       </div>
     </nav><main id="main-content" class="main-content"><div class="container lesson-content">
         <h1>The Makefile: Daily Operations</h1>
-        <p>Last updated on 2026-10-04 |
+        <p>Last updated on 2026-12-29 |
 
         <a href="https://github.com/jt14den/terraform-aws-infrastructure/edit/main/episodes/makefile-operations.md" class="external-link">Edit this page <i aria-hidden="true" data-feather="edit"></i></a></p>
 
@@ -683,7 +684,48 @@ which environment to use. Valid values are <code>tim</code> and
 <li>Which group_vars overrides are applied</li>
 </ul><p>Running <code>make rebuild</code> without <code>ENV</code> will
 error. Always specify it.</p>
-<div id="trace-a-rebuild-for-real-this-time" class="callout challenge">
+</section><section><h2 class="section-heading" id="how-the-makefile-evolved-late-2026-guardrails">How the Makefile evolved (Late 2026 guardrails)<a class="anchor" aria-label="anchor" href="#how-the-makefile-evolved-late-2026-guardrails"></a></h2>
+<hr class="half-width"><p>To close the operational gaps documented in the historical snapshot
+above, the orchestration layer added explicit preflight, binding, and
+safety gates:</p>
+<ul><li>
+<strong>Plan binding (<code>scripts/env-guard.sh</code>):</strong>
+Bare <code>terraform apply</code> was replaced by
+<code>make doctor ENV=&lt;env&gt;</code> →
+<code>make plan ENV=&lt;env&gt;</code> →
+<code>make apply ENV=&lt;env&gt; PLAN=.plans/&lt;env&gt;.tfplan</code>.
+Each saved plan gets a mode-<code>600</code> <code>.meta</code> sidecar
+hashing the plan bytes, AWS account ID, all three repo
+<code>HEAD</code>/working-tree fingerprints, and
+<code>tfvars</code>/<code>TF_VAR_*</code> inputs; <code>apply</code>
+refuses to run if anything drifted after review.</li>
+<li>
+<strong>Opt-in destroy only:</strong> After retiring
+<code>tim</code>, <code>DISPOSABLE_ENVS</code> defaults to empty so
+<code>make destroy</code> and <code>make rebuild</code> refuse every
+environment unless an operator explicitly opts in
+(<code>DISPOSABLE_ENVS=staging</code>).</li>
+<li>
+<strong>Dump freshness gate (<code>make check-dump</code>):</strong>
+Verifies that the newest S3 backup is fresh (<code>&lt;=26h</code>) and
+above minimum size before any restore (closing audit F4), and
+<code>scripts/restore-db.sh</code> passes the DB password over SSH stdin
+rather than process argv.</li>
+<li>
+<strong>Consolidated post-restore playbook
+(<code>make restore-converge</code>):</strong> Replaces the multi-step
+raw-SSH post-restore sequence (JPA tables → Payara/Flyway start →
+persistent WAR redeploy from
+<code>/usr/local/dataverse/dataverse.war</code> → post-restore DB
+settings → Solr reindex) with a single idempotent Ansible playbook
+(<code>dataverse-ansible/restore.yml</code>).</li>
+<li>
+<strong>Admin API closed to the internet:</strong>
+<code>make reindex</code> and Ansible now call
+<code>http://localhost:8080/api/admin/...</code> over SSH while Apache
+blocks public <code>/api/admin</code> (including URL matrix-parameter
+bypasses like <code>/api;x/admin</code>).</li>
+</ul><div id="trace-a-rebuild-for-real-this-time" class="callout challenge">
 <div class="callout-square">
 <i class="callout-icon" data-feather="zap"></i>
 </div>
@@ -707,7 +749,7 @@ does that tell you about the Elastic IP’s current state (<a href="terraform-in
 <button class="accordion-button solution-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSolution1" aria-expanded="false" aria-controls="collapseSolution1">
   <h4 class="accordion-header" id="headingSolution1"> Show me the solution </h4>
 </button>
-<div id="collapseSolution1" class="accordion-collapse collapse" data-bs-parent="#accordionSolution1" aria-labelledby="headingSolution1">
+<div id="collapseSolution1" class="accordion-collapse collapse" aria-labelledby="headingSolution1" data-bs-parent="#accordionSolution1">
 <div class="accordion-body">
 <ol style="list-style-type: decimal"><li>
 <code>terraform destroy</code> in step 1 deletes the RDS instance
@@ -818,7 +860,7 @@ any links that you are not going to use.
   "url": "https://jt14den.github.io/terraform-aws-infrastructure/instructor/makefile-operations.html",
   "identifier": "https://jt14den.github.io/terraform-aws-infrastructure/instructor/makefile-operations.html",
   "dateCreated": "2025-11-28",
-  "dateModified": "2026-10-04",
+  "dateModified": "2026-12-29",
   "datePublished": "2026-12-29"
 }
 

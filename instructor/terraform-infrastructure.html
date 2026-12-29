@@ -295,6 +295,7 @@
 <li><a href="#remote-state">Remote state</a></li>
 <li><a href="#elastic-ip">Elastic IP</a></li>
 <li><a href="#variables-and-tfvars">Variables and tfvars</a></li>
+<li><a href="#how-the-architecture-evolved-late-2026-hardening">How the architecture evolved (Late 2026 hardening)</a></li>
         </ul></div><!--/div.accordion-body-->
     </div><!--/div.accordion-collapse-->
 
@@ -436,7 +437,7 @@
       </div>
     </nav><main id="main-content" class="main-content"><div class="container lesson-content">
         <h1>Terraform: The Infrastructure Layer</h1>
-        <p>Last updated on 2026-10-04 |
+        <p>Last updated on 2026-12-29 |
 
         <a href="https://github.com/jt14den/terraform-aws-infrastructure/edit/main/episodes/terraform-infrastructure.md" class="external-link">Edit this page <i aria-hidden="true" data-feather="edit"></i></a></p>
 
@@ -620,7 +621,48 @@ keeps secrets in Ansible Vault, not Terraform, but
 Terraform copy isn’t encrypted. Don’t treat “it’s gitignored” as
 equivalent to “it’s safe”: gitignore keeps a file out of version
 control, it doesn’t encrypt what’s on disk.</p>
-<div id="read-a-terraform-plan" class="callout challenge">
+</section><section><h2 class="section-heading" id="how-the-architecture-evolved-late-2026-hardening">How the architecture evolved (Late 2026 hardening)<a class="anchor" aria-label="anchor" href="#how-the-architecture-evolved-late-2026-hardening"></a></h2>
+<hr class="half-width"><p>The historical prototype gaps above were systematically closed as the
+team moved from personal dev sandboxes to shared UCLA Library
+environments (<code>environments/staging/</code> and
+<code>environments/prod/</code> in AWS account
+<code>221761179339</code>, retiring <code>environments/tim/</code>):</p>
+<ul><li>
+<strong>Persistent Elastic IP:</strong>
+<code>modules/dataverse_ec2</code> now accepts an optional pre-allocated
+<code>eip_allocation_id</code> (via
+<code>aws_eip_association.existing</code>) so production keeps a fixed
+IP across EC2 replacements without manual DNS edits.</li>
+<li>
+<strong>No plaintext <code>db_password</code> on disk:</strong>
+Operators export <code>TF_VAR_db_password</code> from SSM or a password
+manager at plan/apply time instead of writing it into
+<code>terraform.tfvars</code>.</li>
+<li>
+<strong>Reusing existing production S3 storage (zero 2.26 TB
+copy):</strong> <code>modules/dataverse_stack</code> supports
+<code>existing_s3_bucket = "dataverse-files"</code> on <code>prod</code>
+(creating zero new buckets and omitting <code>s3:PutBucketCORS</code>)
+paired with a Terraform <code>&gt;= 1.9</code> cross-variable
+<code>validation</code> rule that rejects non-<code>prod</code> writes
+to <code>dataverse-files</code> and rejects writes to
+<code>dataverse-files-replicated</code> everywhere. Staging accesses the
+cross-region replica strictly through
+<code>readonly_s3_buckets</code>.</li>
+<li>
+<strong>Production RDS resilience:</strong>
+<code>environments/prod/</code> enables Multi-AZ, <code>200 GB</code>
+storage autoscaling (<code>rds_max_allocated_storage</code>), 14-day
+automated backups, deletion protection, and cross-region automated
+backup replication to <code>us-east-1</code> (<code>aws.dr</code>
+provider + KMS CMK).</li>
+<li>
+<strong>Provider pinning &amp; account guardrails:</strong> Every
+shared environment commits <code>.terraform.lock.hcl</code>
+(<code>darwin_arm64</code> + <code>linux_amd64</code>) and pins
+<code>allowed_account_ids</code> on the AWS provider so a misconfigured
+CLI profile cannot apply against the wrong account.</li>
+</ul><div id="read-a-terraform-plan" class="callout challenge">
 <div class="callout-square">
 <i class="callout-icon" data-feather="zap"></i>
 </div>
@@ -646,7 +688,7 @@ Plan: 2 to add, 0 to change, 0 to destroy.</code></pre>
 <button class="accordion-button solution-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSolution1" aria-expanded="false" aria-controls="collapseSolution1">
   <h4 class="accordion-header" id="headingSolution1"> Show me the solution </h4>
 </button>
-<div id="collapseSolution1" class="accordion-collapse collapse" aria-labelledby="headingSolution1" data-bs-parent="#accordionSolution1">
+<div id="collapseSolution1" class="accordion-collapse collapse" data-bs-parent="#accordionSolution1" aria-labelledby="headingSolution1">
 <div class="accordion-body">
 <p>Two resources would be created. SSH is limited to the example
 documentation network <code>192.0.2.0/24</code>; HTTPS permits all IPv4
@@ -679,7 +721,7 @@ different backend bucket sufficient evidence?</li>
 <button class="accordion-button solution-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSolution2" aria-expanded="false" aria-controls="collapseSolution2">
   <h4 class="accordion-header" id="headingSolution2"> Show me the solution </h4>
 </button>
-<div id="collapseSolution2" class="accordion-collapse collapse" aria-labelledby="headingSolution2" data-bs-parent="#accordionSolution2">
+<div id="collapseSolution2" class="accordion-collapse collapse" data-bs-parent="#accordionSolution2" aria-labelledby="headingSolution2">
 <div class="accordion-body">
 <ol style="list-style-type: decimal"><li>You cannot conclude that from backend separation. Check for shared
 or overlapping resource IDs, cross-environment references, and IAM
@@ -781,7 +823,7 @@ any links that you are not going to use.
   "url": "https://jt14den.github.io/terraform-aws-infrastructure/instructor/terraform-infrastructure.html",
   "identifier": "https://jt14den.github.io/terraform-aws-infrastructure/instructor/terraform-infrastructure.html",
   "dateCreated": "2025-11-28",
-  "dateModified": "2026-10-04",
+  "dateModified": "2026-12-29",
   "datePublished": "2026-12-29"
 }
 
